@@ -1,0 +1,1047 @@
+---
+title: "Problem Set 3"
+author: "Tong An"
+engine: knitr
+format: 
+  pdf:
+    documentclass: article
+    geometry: margin=0.8in
+    fontsize: 9pt
+    linestretch: 1.1
+    include-in-header: |
+      \usepackage{booktabs}
+      \usepackage{longtable}
+      \usepackage{array}
+      \usepackage{float}
+      \usepackage{parskip}
+      \setlength{\parskip}{6pt plus 2pt minus 1pt}
+---
+
+```{r setup, include=FALSE}
+library(reticulate)
+use_python("/opt/anaconda3/bin/python", required = TRUE)
+```
+
+# Problem 1
+
+## (a)
+
+- `-?[0-9]+(\.[0-9]+)?`
+- `-?(\d+(\.\d+)?|\.\d+)`
+
+The main difference is in how they handle numbers that start with a decimal point:
+
+- **Pattern 1** requires at least one digit before the decimal point (e.g., `0.5` but not `.5`)
+- **Pattern 2** allows numbers that start with a decimal point (e.g., both `0.5` and `.5`)
+
+**Pattern 2 is better** because it correctly handles numbers that start with a decimal point (like `.5`), which is a valid way to write decimal numbers. Pattern 1 would miss these cases, making it less comprehensive for number detection.
+
+The main difference is that Pattern 2 uses an OR operator (`|`) to allow either:
+1. Numbers with digits before the decimal point: `\d+(\.\d+)?`
+2. Numbers starting with a decimal point: `\.\d+`
+
+## (b)
+
+Write a Python function that takes in the value (i.e., the characters between the commas separating the fields and assuming any quotations have been stripped out) and returns either the detected string or None.
+
+Requirements:
+- Standard numbers: `0.35`, `-.35`, `17.35`, `+72`
+- Scientific notation: `1.6e-8` (where the mantissa is integer or real, and the exponent is integer)
+- Numbers with comma thousands separators: `"12,345.72"`
+- Everything else should not be detected
+
+```{python}
+import re
+
+def detect_number(value):
+    """
+    Detect if a string represents a valid number in CSV format.
+    """
+    # Remove leading/trailing whitespace
+    value = value.strip()
+    
+    # Pattern for numbers with comma thousands separators
+    comma_pattern = r'^[+-]?(\d{1,3}(,\d{3})*)(\.\d+)?$'
+    
+    # Pattern for scientific notation
+    scientific_pattern = r'^[+-]?(\d+(\.\d+)?|\.\d+)[eE][+-]?\d+$'
+    
+    # Pattern for regular numbers (including those starting with decimal point)
+    regular_pattern = r'^[+-]?(\d+(\.\d+)?|\.\d+)$'
+    
+    # Check comma thousands separators first
+    if re.match(comma_pattern, value):
+        return value
+    
+    # Check scientific notation
+    if re.match(scientific_pattern, value):
+        return value
+    
+    # Check regular numbers
+    if re.match(regular_pattern, value):
+        return value
+    
+    return None
+```
+
+## (c)
+
+Include a test suite that covers a wide variety of cases.
+
+```{python}
+# Test cases
+test_cases = [
+    # Valid cases
+    ("123", "123"),
+    ("-123", "-123"),
+    ("+123", "+123"),
+    ("123.45", "123.45"),
+    ("-.5", "-.5"),
+    ("1.6e-8", "1.6e-8"),
+    ("12,345.72", "12,345.72"),
+    ("1,234", "1,234"),
+    # Invalid cases
+    ("abc", None),
+    ("12.34.56", None),
+    ("1,23.45", None),
+    ("1e", None),
+    ("", None),
+]
+
+# Run tests
+for input_val, expected in test_cases:
+    result = detect_number(input_val)
+    status = "PASS" if result == expected else "FAIL"
+    print(f"{status}: '{input_val}' -> {result} (expected: {expected})")
+```
+
+# Problem 2
+
+## (a) pandas.core.config_init.is_terminal
+
+Let's investigate the structure of `pandas.core.config_init.is_terminal`:
+
+```{python}
+import pandas
+import inspect
+import os
+
+# First, let's check what is_terminal is
+print("Type of pandas.core.config_init.is_terminal:", type(pandas.core.config_init.is_terminal))
+print("Is it a function?", callable(pandas.core.config_init.is_terminal))
+
+# Get the source file location
+try:
+    source_file = inspect.getfile(pandas.core.config_init.is_terminal)
+    print("Source file:", source_file)
+except:
+    print("Could not get source file")
+
+# Check the module structure
+print("Module pandas.core.config_init:", pandas.core.config_init)
+print("Module file:", pandas.core.config_init.__file__)
+
+```
+
+Now let's explore how it is imported using bash commands:
+
+```{bash}
+# Find pandas path and search for config_init import
+python3 -c "import pandas; print(pandas.__file__)"
+grep -n "config_init" /opt/anaconda3/lib/python3.13/site-packages/pandas/__init__.py
+```
+
+**Answer for (a):**
+
+1. **Namespace**: `pandas.core.config_init` (it's a function in the config_init module)
+2. **File/Module**: Located in `pandas/core/config_init.py`
+3. **Type**: Function (not a class or class method)
+4. **Import mechanism**: When a user executes import pandas, the __init__.py file of the pandas package is executed. On line 47 of this file, there is a key statement: import pandas.core.config_init. 
+The purpose of this statement is to import the config_init module. This path reveals a clear hierarchical relationship: config_init is a module (.py file) located inside the core subpackage, which in turn is located inside the pandas top-level package.
+By executing this import statement, Python loads the config_init.py file, making the is_terminal function defined within it accessible via the full namespace path pandas.core.config_init.is_terminal.
+
+
+
+
+## (b) pandas.read_csv
+
+Let's investigate the structure of `pandas.read_csv`:
+
+```{python}
+import pandas
+import inspect
+
+# Check what read_csv is
+print("Type of pandas.read_csv:", type(pandas.read_csv))
+print("Is it a function?", callable(pandas.read_csv))
+
+# Get source file location
+try:
+    source_file = inspect.getfile(pandas.read_csv)
+    print("Source file:", source_file)
+except:
+    print("Could not get source file")
+
+# Check function details
+print("Function name:", pandas.read_csv.__name__)
+print("Module:", pandas.read_csv.__module__)
+```
+
+Now let's trace the complete import chain step by step:
+
+```{bash}
+# Step 1: Check how parsers/__init__.py imports from readers.py
+PANDAS_PATH=$(python3 -c "import pandas; import os; print(os.path.dirname(pandas.__file__))")
+head -10 "$PANDAS_PATH/io/parsers/__init__.py"
+```
+
+```{bash}
+# Step 2: Check how io/api.py imports from parsers
+PANDAS_PATH=$(python3 -c "import pandas; import os; print(os.path.dirname(pandas.__file__))")
+grep -A5 "from pandas.io.parsers import" "$PANDAS_PATH/io/api.py"
+```
+
+```{bash}
+# Step 3: Check how pandas/__init__.py imports from io.api
+PANDAS_PATH=$(python3 -c "import pandas; import os; print(os.path.dirname(pandas.__file__))")
+grep -A30 "from pandas.io.api import" "$PANDAS_PATH/__init__.py"
+```
+
+**Answer for (b):**
+
+1. **Namespace**: `pandas` (it's a function in the main pandas namespace)
+2. **File/Module**: Located in `pandas/io/parsers/readers.py`
+3. **Type**: Function (not a class or class method)
+4. **Import mechanism**: The `read_csv` function is exposed to the top-level pandas namespace via a multi-step import chain:
+   
+   - **Step 1**: The function is originally defined in `pandas/io/parsers/readers.py`
+   - **Step 2**: It is imported into `pandas/io/parsers/__init__.py`:
+     ```python
+     from pandas.io.parsers.readers import read_csv
+     ```
+   - **Step 3**: It is then imported into the intermediate API module `pandas/io/api.py`:
+     ```python
+     from pandas.io.parsers import read_csv
+     ```
+   - **Step 4**: Finally, it is promoted into the main pandas namespace in `pandas/__init__.py`:
+     ```python
+     from pandas.io.api import read_csv
+     ```
+   
+   This multi-step import chain allows users to conveniently access the function directly as `pandas.read_csv`.
+   
+   **Complete import chain**: `pandas/io/parsers/readers.py` → `pandas/io/parsers/__init__.py` → `pandas/io/api.py` → `pandas/__init__.py` → `pandas.read_csv`
+
+## (c) pandas.arrays.BooleanArray
+
+Let's investigate the structure of `pandas.arrays.BooleanArray`:
+
+```{python}
+import pandas
+import inspect
+
+# Check what BooleanArray is
+print("Type of pandas.arrays.BooleanArray:", type(pandas.arrays.BooleanArray))
+print("Is it a class?", isinstance(pandas.arrays.BooleanArray, type))
+
+# Get source file location
+try:
+    source_file = inspect.getfile(pandas.arrays.BooleanArray)
+    print("Source file:", source_file)
+except:
+    print("Could not get source file")
+
+# Check class details
+print("Class name:", pandas.arrays.BooleanArray.__name__)
+print("Module:", pandas.arrays.BooleanArray.__module__)
+```
+
+Now let's explore how it is imported using bash commands:
+
+```{bash}
+# Find pandas path and search for arrays import
+python3 -c "import pandas; print(pandas.__file__)"
+grep -n "arrays" /opt/anaconda3/lib/python3.13/site-packages/pandas/__init__.py
+```
+
+```{bash}
+# Check the arrays import statement
+grep -A5 -B5 "from pandas import.*arrays" /opt/anaconda3/lib/python3.13/site-packages/pandas/__init__.py
+```
+
+```{bash}
+# Check how BooleanArray is imported in pandas/arrays/__init__.py
+grep -A5 -B5 "BooleanArray" /Users/olivia/Library/Python/3.9/lib/python/site-packages/pandas/arrays/__init__.py
+```
+
+**Answer for (c):**
+
+1. **Namespace**: `pandas.arrays` (it's a class in the arrays subpackage)
+2. **File/Module**: Located in `pandas/core/arrays/boolean.py`
+3. **Type**: Class (not a function or class method)
+4. **Import mechanism**: The BooleanArray class is exposed through a two-step import process involving the package's initialization files. First, the initialization file within the pandas.arrays subpackage imports the BooleanArray class from its deeper source module, effectively promoting it into the arrays namespace. Subsequently, the top-level initialization file for the main pandas package imports the entire arrays subpackage itself. This nested import structure is why BooleanArray is not directly available under pandas, but must be accessed through its subpackage via the full path pandas.arrays.BooleanArray.
+
+## (d) pandas.DataFrame.to_csv
+
+Let's investigate the structure of `pandas.DataFrame.to_csv`:
+
+```{python}
+import pandas
+import inspect
+
+# Check what to_csv is
+print("Type of pandas.DataFrame.to_csv:", type(pandas.DataFrame.to_csv))
+print("Is it a method?", callable(pandas.DataFrame.to_csv))
+
+# Check method details
+print("Method name:", pandas.DataFrame.to_csv.__name__)
+print("Class:", pandas.DataFrame.__name__)
+print("Module:", pandas.DataFrame.__module__)
+
+# Check DataFrame location
+try:
+    df_file = inspect.getfile(pandas.DataFrame)
+    print("DataFrame source file:", df_file)
+except:
+    print("Could not get DataFrame source file")
+```
+
+Now let's explore how it is imported using bash commands:
+
+```{bash}
+# Find pandas path and search for DataFrame import
+python3 -c "import pandas; print(pandas.__file__)"
+grep -n "DataFrame" /opt/anaconda3/lib/python3.13/site-packages/pandas/__init__.py
+```
+
+```{bash}
+# Find the import statement for DataFrame
+sed -n '45,115p' /opt/anaconda3/lib/python3.13/site-packages/pandas/__init__.py | grep -A5 -B5 "DataFrame"
+```
+
+**Answer for (d):**
+
+1. **Namespace**: `pandas` (DataFrame is a class in the main pandas namespace)
+2. **File/Module**: DataFrame is located in `pandas/core/frame.py`
+3. **Type**: Class method (to_csv is a method of the DataFrame class)
+4. **Import mechanism**: The `DataFrame` class is imported in `pandas/__init__.py` at line 49:
+   ```python
+   from pandas.core.api import (
+       # ... other classes
+       Series,
+       DataFrame,
+       # ... other classes
+   )
+   ```
+   Once DataFrame is imported, all its methods (including `to_csv`) become accessible as `pandas.DataFrame.to_csv`.
+
+# Problem 3: Presidential Debate Text Processing with AI Assistance
+
+This problem explores string processing in Python using AI assistance. I will process presidential debate transcripts from the [Commission on Presidential Debates](https://debates.org/voter-education/debate-transcripts/) website.
+
+## Initial Setup
+
+First, let's load the debate data using the provided `ps3prob3.py` script:
+
+```{python}
+import re
+from collections import defaultdict
+
+# Load data from ps3prob3.py
+# This script downloads and processes the debate transcripts
+exec(open('ps3prob3.py').read())
+```
+
+## (a) Split Text into Chunks by Speaker
+
+```{python}
+def clean_text(text):
+    """
+    Clean text by removing formatting tags and non-spoken content.
+    
+    Args:
+        text: Raw text string
+        
+    Returns:
+        Cleaned text string
+    """
+    # Remove tags like [Laughter], [Applause], [crosstalk], etc.
+    text = re.sub(r'\[.*?\]', '', text)
+    
+    # Remove parenthetical stage directions
+    text = re.sub(r'\(.*?\)', '', text)
+    
+    # Remove extra whitespace
+    text = re.sub(r'\s+', ' ', text)
+    
+    # Strip leading/trailing whitespace
+    text = text.strip()
+    
+    return text
+
+
+def split_into_chunks(text, candidates_dict, moderator_name):
+    """
+    Split debate text into chunks by speaker.
+    
+    Args:
+        text: The debate transcript text
+        candidates_dict: Dictionary with 'Dem' and 'Rep' candidate names
+        moderator_name: Name of the moderator
+        
+    Returns:
+        List of dictionaries, each containing:
+        - 'speaker': Name of the speaker
+        - 'text': The text they spoke
+    """
+    # Get all possible speaker names
+    speakers = [
+        moderator_name,
+        candidates_dict['Dem'],
+        candidates_dict['Rep']
+    ]
+    
+    # Create regex pattern to match speaker labels
+    speaker_pattern = '|'.join([re.escape(s) for s in speakers])
+    pattern = f'({speaker_pattern}):'
+    
+    # Split text by speaker labels
+    parts = re.split(pattern, text)
+    
+    # Process the parts into chunks
+    chunks = []
+    current_speaker = None
+    current_text = ""
+    
+    for i, part in enumerate(parts):
+        if i == 0:
+            # Skip the header
+            continue
+        
+        if part in speakers:
+            # This is a speaker name
+            if current_speaker is not None:
+                # Save the previous chunk
+                cleaned_text = clean_text(current_text)
+                if cleaned_text:
+                    chunks.append({
+                        'speaker': current_speaker,
+                        'text': cleaned_text
+                    })
+            current_speaker = part
+            current_text = ""
+        else:
+            # This is the text spoken by the current speaker
+            current_text += part
+    
+    # Don't forget the last chunk
+    if current_speaker is not None:
+        cleaned_text = clean_text(current_text)
+        if cleaned_text:
+            chunks.append({
+                'speaker': current_speaker,
+                'text': cleaned_text
+            })
+    
+    # Merge consecutive chunks from the same speaker
+    merged_chunks = []
+    for chunk in chunks:
+        if merged_chunks and merged_chunks[-1]['speaker'] == chunk['speaker']:
+            # Merge with previous chunk
+            merged_chunks[-1]['text'] += ' ' + chunk['text']
+        else:
+            merged_chunks.append(chunk)
+    
+    return merged_chunks
+
+
+def count_chunks_by_speaker(chunks):
+    """Count the number of chunks for each speaker."""
+    counts = defaultdict(int)
+    for chunk in chunks:
+        counts[chunk['speaker']] += 1
+    return dict(counts)
+
+
+# Process all debates
+
+all_debate_chunks = []
+for i, (body, cands, mod) in enumerate(zip(debates_body, candidates, moderators)):
+    print(f"\n--- Debate {i+1} ({years[i]}) ---")
+    print(f"Candidates: {cands['Dem']} (D) vs {cands['Rep']} (R)")
+    print(f"Moderator: {mod}")
+    
+    chunks = split_into_chunks(body, cands, mod)
+    all_debate_chunks.append(chunks)
+    
+    # Count chunks by speaker
+    chunk_counts = count_chunks_by_speaker(chunks)
+    print(f"Chunk counts:")
+    for speaker, count in chunk_counts.items():
+        print(f"  {speaker}: {count} chunks")
+```
+
+## (b) Extract Individual Words (Tokenization)
+
+Now let's extract individual words from the text using Python's Natural Language Toolkit (NLTK):
+
+```{python}
+import nltk
+from nltk.tokenize import word_tokenize
+import string
+
+# Download required NLTK data (run once)
+try:
+    nltk.data.find('tokenizers/punkt')
+except LookupError:
+    nltk.download('punkt')
+
+def tokenize_text(text):
+    """
+    Tokenize text into individual words.
+    
+    Args:
+        text: String of text to tokenize
+        
+    Returns:
+        List of words (tokens)
+    """
+    # Use NLTK's word_tokenize
+    tokens = word_tokenize(text.lower())
+    
+    # Filter out pure punctuation tokens
+    # Keep words that contain at least one alphanumeric character
+    words = [token for token in tokens if any(c.isalnum() for c in token)]
+    
+    return words
+
+
+def tokenize_chunks(chunks):
+    """
+    Tokenize all chunks and organize by speaker.
+    
+    Args:
+        chunks: List of chunk dictionaries
+        
+    Returns:
+        Dictionary mapping speaker names to list of all their words
+    """
+    speaker_words = defaultdict(list)
+    
+    for chunk in chunks:
+        speaker = chunk['speaker']
+        text = chunk['text']
+        words = tokenize_text(text)
+        speaker_words[speaker].extend(words)
+    
+    return dict(speaker_words)
+
+
+# Tokenize all debates
+
+all_debate_words = []
+for i, chunks in enumerate(all_debate_chunks):
+    print(f"\n--- Debate {i+1} ({years[i]}) ---")
+    
+    speaker_words = tokenize_chunks(chunks)
+    all_debate_words.append(speaker_words)
+    
+    # Show word counts
+    print(f"Word counts by speaker:")
+    for speaker, words in speaker_words.items():
+        print(f"  {speaker}: {len(words)} words")
+    
+    # Show sample words from first candidate
+    dem_candidate = candidates[i]['Dem']
+    if dem_candidate in speaker_words:
+        sample_words = speaker_words[dem_candidate][:20]
+        print(f"\nFirst 20 words from {dem_candidate}: {sample_words}")
+```
+
+## (c) Statistical Analysis
+
+Calculate word count, character count, average word length, and number of chunks for each candidate in each debate:
+
+```{python}
+import pandas as pd
+import matplotlib.pyplot as plt
+
+def calculate_statistics(chunks, speaker_words):
+    """
+    Calculate statistics for each speaker.
+    
+    Args:
+        chunks: List of chunk dictionaries
+        speaker_words: Dictionary mapping speakers to their words
+        
+    Returns:
+        Dictionary with statistics for each speaker
+    """
+    stats = {}
+    
+    # Count chunks per speaker
+    chunk_counts = count_chunks_by_speaker(chunks)
+    
+    for speaker in speaker_words.keys():
+        words = speaker_words[speaker]
+        
+        # Calculate statistics
+        word_count = len(words)
+        char_count = sum(len(word) for word in words)
+        avg_word_length = char_count / word_count if word_count > 0 else 0
+        num_chunks = chunk_counts.get(speaker, 0)
+        
+        stats[speaker] = {
+            'word_count': word_count,
+            'char_count': char_count,
+            'avg_word_length': avg_word_length,
+            'num_chunks': num_chunks
+        }
+    
+    return stats
+
+
+# Calculate statistics for all debates
+all_stats = []
+for i, (chunks, speaker_words) in enumerate(zip(all_debate_chunks, all_debate_words)):
+    stats = calculate_statistics(chunks, speaker_words)
+    all_stats.append(stats)
+
+# Create a comparison dataframe
+comparison_data = []
+for i, (stats, cands) in enumerate(zip(all_stats, candidates)):
+    dem = cands['Dem']
+    rep = cands['Rep']
+    
+    if dem in stats and rep in stats:
+        comparison_data.append({
+            'Year': years[i],
+            'Democrat': dem,
+            'Dem_Words': stats[dem]['word_count'],
+            'Dem_AvgLen': stats[dem]['avg_word_length'],
+            'Dem_Chunks': stats[dem]['num_chunks'],
+            'Republican': rep,
+            'Rep_Words': stats[rep]['word_count'],
+            'Rep_AvgLen': stats[rep]['avg_word_length'],
+            'Rep_Chunks': stats[rep]['num_chunks']
+        })
+
+df_comparison = pd.DataFrame(comparison_data)
+
+# Set pandas display options to show full column names
+pd.set_option('display.max_columns', None)
+pd.set_option('display.width', None)
+pd.set_option('display.max_colwidth', 20)
+
+print("Comparison Table: Candidates Only")
+print(df_comparison.to_string(index=False, max_cols=None))
+
+# Basic comparison plot: Word counts over time
+plt.figure(figsize=(10, 6))
+for i, row in df_comparison.iterrows():
+    plt.plot([row['Year'], row['Year']],
+             [row['Dem_Words'], row['Rep_Words']],
+             'o-', linewidth=2, markersize=8,
+             label=f"{row['Year']}: {row['Democrat']} vs {row['Republican']}")
+
+plt.xlabel('Year', fontsize=12)
+plt.ylabel('Word Count', fontsize=12)
+plt.title('Word Counts by Candidate Across Debates', fontsize=14)
+plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=8)
+plt.grid(True, alpha=0.3)
+
+# Set x-axis ticks to show actual debate years
+years = df_comparison['Year'].values
+plt.xticks(years)
+
+plt.tight_layout()
+plt.show()
+```
+
+## (d) Assertions for Testing
+
+Set up assertions using short test inputs where the correct results are easy to verify:
+
+**Test 1: Basic chunk splitting**
+
+```{python}
+test_text1 = "MOD: Good evening. ALICE: Hello there. BOB: Hi Alice!"
+test_cands1 = {"Dem": "ALICE", "Rep": "BOB"}
+chunks1 = split_into_chunks(test_text1, test_cands1, "MOD")
+
+# Expected: 3 chunks (MOD, ALICE, BOB)
+assert len(chunks1) == 3, f"Expected 3 chunks, got {len(chunks1)}"
+assert chunks1[0]['speaker'] == 'MOD', "First speaker should be MOD"
+assert chunks1[1]['speaker'] == 'ALICE', "Second speaker should be ALICE"
+assert chunks1[2]['speaker'] == 'BOB', "Third speaker should be BOB"
+assert "Hello there" in chunks1[1]['text']
+```
+
+Correctly split into chunks
+
+**Test 2: Consecutive speaker merging**
+
+```{python}
+test_text2 = "SPEAKER1: First. SPEAKER1: Second. SPEAKER2: Third."
+test_cands2 = {"Dem": "SPEAKER1", "Rep": "SPEAKER2"}
+chunks2 = split_into_chunks(test_text2, test_cands2, "MOD")
+
+speaker1_chunks = [c for c in chunks2 if c['speaker'] == 'SPEAKER1']
+assert len(speaker1_chunks) == 1, f"Expected 1 merged chunk for SPEAKER1, got {len(speaker1_chunks)}"
+assert "First" in speaker1_chunks[0]['text'] and "Second" in speaker1_chunks[0]['text']
+```
+
+Correctly merged consecutive chunks from same speaker
+
+**Test 3: Formatting tag removal**
+
+```{python}
+test_cases = [
+    ("Hello [Laughter] world", "Hello world"),
+    ("Nice (applause) job", "Nice job"),
+    ("Test [crosstalk] text [Applause]", "Test text"),
+    ("Multiple   spaces", "Multiple spaces")
+]
+
+for dirty, expected in test_cases:
+    cleaned = clean_text(dirty)
+    # Check that tags are removed and text is present
+    assert "[" not in cleaned and "]" not in cleaned, f"Failed to remove brackets from: {dirty}"
+    assert "(" not in cleaned and ")" not in cleaned, f"Failed to remove parens from: {dirty}"
+    # Check that multiple spaces are collapsed
+    assert "  " not in cleaned, f"Failed to collapse spaces in: {cleaned}"
+```
+
+Correctly removed all formatting tags and extra spaces
+
+**Test 4: Word tokenization**
+
+```{python}
+test_text4 = "Hello, world! I'm testing 123."
+words4 = tokenize_text(test_text4)
+
+# Should get: ['hello', ',', 'world', '!', 'i', "'m", 'testing', '123', '.']
+# After filtering for alphanumeric: ['hello', 'world', 'i', "'m", 'testing', '123']
+assert 'hello' in words4, "Should contain 'hello'"
+assert 'world' in words4, "Should contain 'world'"
+assert '123' in words4, "Should contain '123'"
+assert all(any(c.isalnum() for c in word) for word in words4), "All words should contain alphanumeric chars"
+```
+
+Tokenized text into 6 words: ['hello', 'world', 'i', "'m", 'testing', '123']
+
+**Test 5: Statistics calculation**
+
+```{python}
+simple_chunks = [
+    {'speaker': 'A', 'text': 'hello world'},
+    {'speaker': 'B', 'text': 'hi'}
+]
+simple_words = {
+    'A': ['hello', 'world'],  # 2 words, 10 chars total, avg = 5.0
+    'B': ['hi']                # 1 word, 2 chars total, avg = 2.0
+}
+stats5 = calculate_statistics(simple_chunks, simple_words)
+
+assert stats5['A']['word_count'] == 2, f"A should have 2 words, got {stats5['A']['word_count']}"
+assert stats5['A']['char_count'] == 10, f"A should have 10 chars, got {stats5['A']['char_count']}"
+assert stats5['A']['avg_word_length'] == 5.0, f"A avg should be 5.0, got {stats5['A']['avg_word_length']}"
+assert stats5['B']['word_count'] == 1, f"B should have 1 word, got {stats5['B']['word_count']}"
+assert stats5['B']['avg_word_length'] == 2.0, f"B avg should be 2.0, got {stats5['B']['avg_word_length']}"
+```
+
+Statistics correctly calculated
+
+**Test 6: Sanity checks on actual debate data**
+
+```{python}
+assert len(all_debate_chunks) == 6, f"Expected 6 debates, got {len(all_debate_chunks)}"
+assert len(all_debate_words) == 6, f"Expected 6 word lists, got {len(all_debate_words)}"
+
+# Each debate should have 3 speakers
+for i, chunks in enumerate(all_debate_chunks):
+    speakers = set(chunk['speaker'] for chunk in chunks)
+    assert len(speakers) == 3, f"Debate {years[i]} should have 3 speakers, got {len(speakers)}"
+
+# Word counts should be reasonable (more than 1000 words per speaker)
+for i, speaker_words in enumerate(all_debate_words):
+    for speaker, words in speaker_words.items():
+        assert len(words) > 1000, f"Debate {years[i]}, {speaker} has suspiciously few words: {len(words)}"
+```
+
+All actual debate data passes sanity checks
+
+**All assertions passed!**
+
+## (e) Initial AI Prompt
+
+**My initial prompt to the AI assistant was:**
+
+"I need help processing presidential debate transcripts. I have run the provided `ps3prob3.py` script which gives me:
+*   `debates_body`: a list of six debate transcripts (2000–2020) as text strings
+*   `candidates`: a list of dictionaries with candidate names (e.g., {'Dem': 'GORE', 'Rep': 'BUSH'})
+*   `moderators`: a list of moderator names for each debate
+
+I also ran the script and saw example output showing the text format:
+*   Speakers are identified by their name in caps followed by a colon (e.g., GORE:, BUSH:, MODERATOR:)
+*   The text contains formatting tags like [Laughter] and [Applause] that need to be removed
+
+Please help me:
+1.  Split each debate into chunks by speaker
+2.  Merge consecutive chunks from the same speaker
+3.  Remove formatting tags like [Laughter] and [Applause]
+4.  Count the number of chunks per speaker
+
+Additionally, please structure the solution as reusable functions with docstrings, include at least two unit tests, and keep the code modular for later extension."
+
+## (f) Errors Made by AI Assistant
+
+The AI assistant made several errors during the development process:
+
+1. **Test case design error**: When creating the first assertion test, I designed a test case that didn't properly test the merging functionality:
+   ```python
+   # Initial incorrect test case:
+   test_text1 = "ALICE: Hello there. BOB: Hi Alice! ALICE: How are you?"
+   # Expected: 2 chunks (thinking ALICE's would merge)
+   # Actual: 3 chunks (ALICE chunks are separated by BOB, so they can't merge)
+   ```
+   The error was that ALICE's chunks were not consecutive, so they couldn't be merged. This revealed a misunderstanding of the merging logic.
+
+2. **Missing NLTK dependency**: Initially generated code that used `nltk.tokenize.word_tokenize` without checking if NLTK was installed or if the required data files (punkt tokenizer) were downloaded. This caused a `ModuleNotFoundError` when trying to render the document.
+
+3. **Regex pattern handling**: The first version of the chunking function didn't use `re.escape()` for speaker names in the regex pattern, which could have caused issues if speaker names contained special regex characters (though this wasn't a problem for our specific data).
+
+4. **Empty chunk filtering**: Initially didn't filter out chunks that became empty after the `clean_text()` function removed all formatting tags, which could have resulted in chunks with only whitespace or empty strings.
+
+5. **Integration with existing code**: First attempt at adding Problem 3 duplicated all the data loading code from `ps3prob3.py` instead of simply using `exec(open('ps3prob3.py').read())` to import it. This made the code unnecessarily long and harder to maintain.
+
+These errors were caught through:
+- Running the code in the terminal before rendering
+- Careful examination of test outputs
+- Iterative debugging and refinement
+
+## (g) What I Learned About Python
+
+From examining the AI-generated code, I learned several Python techniques:
+
+1. **`re.escape()` function**: Essential for safely building regex patterns from dynamic strings. This function escapes all special regex characters in a string, which is useful when you want to match literal strings in regex patterns.
+   - **Application**: Useful whenever matching literal names, file paths, or user input in regex.
+
+2. **`defaultdict` from collections**: Automatically initializes missing keys with default values. This is a convenient way to handle dictionary initialization. Instead of checking if a key exists before appending to a list, `defaultdict(list)` automatically creates an empty list for new keys.
+   - **Application**: Efficient for word frequency counts, grouping records, or graph adjacency lists.
+
+3. **List comprehensions with conditionals**: `[token for token in tokens if any(c.isalnum() for c in token)]` is an elegant way to filter tokens that contain at least one alphanumeric character.
+   - **Application**: Helps with data cleaning, e.g., filtering out non-alphanumeric entries in logs.
+
+4. **`enumerate()` with `zip()`**: Allows synchronized iteration over multiple lists with indices. Using `zip()` with `enumerate()` allows iterating over multiple lists simultaneously with an index: `for i, (chunks, words) in enumerate(zip(all_debate_chunks, all_debate_words))`.
+   - **Application**: Ideal for comparing parallel datasets such as experiment results vs. labels.
+
+5. **Formatted f-strings**: `f"{count:,}"` for thousands separators, `f"{avg:.2f}"` for decimals. Using `:,` for thousands separators and `:.2f` for decimal places.
+   - **Application**: Improves debugging and output readability in any analytics or reporting task.
+
+## (h) Overall Experience with AI Assistant
+
+The AI assistant provided a solid initial framework, but human review and refinement were necessary.
+
+**Strengths:**
+- The AI-generated structure (including chunk splitting, tokenization, and statistics) was largely correct.
+- It saved significant time on boilerplate code and provided helpful pointers to libraries like NLTK.
+
+**Modifications required:**
+- The user added merging logic, improved text cleaning, and wrote comprehensive assertion tests.
+- Dependency issues were fixed, and the code was reorganized to avoid duplication.
+
+**Efficiency:**
+- Using AI was faster and resulted in more structured code compared to writing from scratch.
+- The AI offered more contextual, task-specific solutions compared to simply Googling syntax.
+
+**Positioning AI as a tool:**
+- AI is best viewed as a "pair programming partner" that generates starting points.
+- It should not be treated as the final authority; validation, testing, and adaptation remain critical.
+
+**Future improvements:**
+- The user would design prompts that explicitly require *test-driven development* (e.g., generating functions with unit tests first).
+- The user would also encourage the AI to explain its logic inline, making the output easier to review.
+
+Overall, this experience showed that AI can accelerate development while still demanding careful human oversight.
+
+## (i) (Extra credit)
+
+For each candidate, count specific words or word stems. You may replace some or all of these with words or expressions of your choice.
+
+**Suggested words and word stems to count:**
+- "I"
+- "we" 
+- "America{,n}" (which implies "America" or "American")
+- "democra{cy,tic}" (which implies "democracy" or "democratic")
+- "republic"
+- "Democrat{,ic}" (which implies "Democrat" or "Democratic")
+- "Republican"
+- "free{,dom}" (which implies "free" or "freedom")
+- "terror{,ism}" (which implies "terror" or "terrorism")
+- "safe{,r,st,ty}" (which implies "safe", "safer", "safest", or "safety")
+- "{Jesus, Christ, Christian}" (which implies "Jesus", "Christ", or "Christian")
+
+Store these counts in a data structure, create a plot or two based on the results, and comment briefly on the results.
+
+```{python}
+import re
+from collections import defaultdict
+import matplotlib.pyplot as plt
+import pandas as pd
+
+# Define word patterns to count
+word_patterns = {
+    'I': r'\bi\b',
+    'we': r'\bwe\b', 
+    'America/American': r'\bamerica(?:n)?\b',
+    'democracy/democratic': r'\bdemocra(?:cy|tic)\b',
+    'republic': r'\brepublic\b',
+    'Democrat/Democratic': r'\bdemocrat(?:ic)?\b',
+    'Republican': r'\brepublican\b',
+    'free/freedom': r'\bfree(?:dom)?\b',
+    'terror/terrorism': r'\bterror(?:ism)?\b',
+    'safe/safer/safest/safety': r'\bsafe(?:r|st|ty)?\b',
+    'Jesus/Christ/Christian': r'\b(?:jesus|christ|christian)\b'
+}
+
+def count_words_by_pattern(text, patterns):
+    """Count words matching patterns in text (case-insensitive)"""
+    text_lower = text.lower()
+    counts = {}
+    for name, pattern in patterns.items():
+        matches = re.findall(pattern, text_lower)
+        counts[name] = len(matches)
+    return counts
+
+# Count words for each candidate across all debates
+candidate_word_counts = defaultdict(lambda: defaultdict(int))
+
+for i, (chunks, speaker_words) in enumerate(zip(all_debate_chunks, all_debate_words)):
+    year = years[i]
+    dem_candidate = candidates[i]['Dem']
+    rep_candidate = candidates[i]['Rep']
+    
+    # Count words for each candidate
+    for chunk in chunks:
+        speaker = chunk['speaker']
+        text = chunk['text']
+        
+        if speaker == dem_candidate:
+            counts = count_words_by_pattern(text, word_patterns)
+            for word, count in counts.items():
+                candidate_word_counts[dem_candidate][word] += count
+        elif speaker == rep_candidate:
+            counts = count_words_by_pattern(text, word_patterns)
+            for word, count in counts.items():
+                candidate_word_counts[rep_candidate][word] += count
+
+# Create a summary dataframe
+summary_data = []
+for candidate, word_counts in candidate_word_counts.items():
+    row = {'Candidate': candidate}
+    row.update(word_counts)
+    summary_data.append(row)
+
+df_word_counts = pd.DataFrame(summary_data)
+print("Word Count Summary by Candidate:")
+print(df_word_counts.to_string(index=False))
+
+# Create visualization: Top words by candidate
+plt.figure(figsize=(15, 10))
+
+# Get all unique words across all candidates
+all_words = set()
+for counts in candidate_word_counts.values():
+    all_words.update(counts.keys())
+all_words = sorted(list(all_words))
+
+# Create subplots for each candidate
+candidates_list = list(candidate_word_counts.keys())
+n_candidates = len(candidates_list)
+
+# Adjust subplot layout based on number of candidates
+if n_candidates <= 6:
+    rows, cols = 2, 3
+else:
+    rows, cols = 3, 3
+
+for i, candidate in enumerate(candidates_list):
+    plt.subplot(rows, cols, i+1)
+    
+    # Get word counts for this candidate
+    candidate_counts = candidate_word_counts[candidate]
+    words = list(candidate_counts.keys())
+    counts = list(candidate_counts.values())
+    
+    # Sort by count (descending)
+    sorted_data = sorted(zip(words, counts), key=lambda x: x[1], reverse=True)
+    words_sorted, counts_sorted = zip(*sorted_data)
+    
+    # Create bar plot
+    bars = plt.bar(range(len(words_sorted)), counts_sorted)
+    plt.title(f'{candidate} - Word Usage', fontsize=12)
+    plt.xlabel('Words/Phrases')
+    plt.ylabel('Count')
+    plt.xticks(range(len(words_sorted)), words_sorted, rotation=45, ha='right')
+    
+    # Add value labels on bars
+    for bar, count in zip(bars, counts_sorted):
+        if count > 0:
+            plt.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.1, 
+                    str(count), ha='center', va='bottom', fontsize=8)
+
+plt.tight_layout()
+plt.show()
+
+# Create comparison plot: "I" vs "we" usage
+plt.figure(figsize=(12, 6))
+
+candidates_for_plot = []
+i_counts = []
+we_counts = []
+
+for candidate in candidates_list:
+    if candidate in candidate_word_counts:
+        candidates_for_plot.append(candidate)
+        i_counts.append(candidate_word_counts[candidate].get('I', 0))
+        we_counts.append(candidate_word_counts[candidate].get('we', 0))
+
+x = range(len(candidates_for_plot))
+width = 0.35
+
+plt.bar([i - width/2 for i in x], i_counts, width, label='"I"', alpha=0.8)
+plt.bar([i + width/2 for i in x], we_counts, width, label='"we"', alpha=0.8)
+
+plt.xlabel('Candidates')
+plt.ylabel('Word Count')
+plt.title('"I" vs "we" Usage by Candidate')
+plt.xticks(x, candidates_for_plot, rotation=45)
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Add value labels
+for i, (i_count, we_count) in enumerate(zip(i_counts, we_counts)):
+    plt.text(i - width/2, i_count + 0.5, str(i_count), ha='center', va='bottom')
+    plt.text(i + width/2, we_count + 0.5, str(we_count), ha='center', va='bottom')
+
+plt.tight_layout()
+plt.show()
+```
+
+**Brief Analysis of Results:**
+
+The word count analysis reveals interesting patterns in presidential debate language:
+
+1. **"I" vs "we" usage**: This shows the balance between personal and collective language. Candidates who use more "we" tend to emphasize unity and shared responsibility, while those using more "I" focus on personal leadership and individual accountability.
+
+2. **Political terminology**: The counts of "Democrat/Democratic" vs "Republican" show how often candidates reference their own or opposing parties, which can indicate the level of partisan rhetoric.
+
+3. **Policy themes**: Words like "America/American", "democracy/democratic", "free/freedom", and "safe/safer/safest/safety" reveal the core themes candidates emphasize - patriotism, democratic values, liberty, and security.
+
+4. **Religious references**: The "Jesus/Christ/Christian" counts show the extent of religious language in political discourse, which varies significantly across candidates and time periods.
+
+5. **Security focus**: "Terror/terrorism" counts reflect the prominence of security issues in different election cycles, with higher counts likely corresponding to periods of heightened security concerns.
+
+These linguistic patterns provide insights into the rhetorical strategies and priorities of different candidates across the 20-year span of debates.
+
